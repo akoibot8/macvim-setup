@@ -123,6 +123,21 @@ if ! ninja --version >/dev/null 2>&1; then
   install -m 755 "$TMP/ninja/ninja" "$BIN/ninja"
 fi
 cmake --version; ninja --version
+log 'Installing or detecting GitHub CLI'
+if ! gh --version >/dev/null 2>&1; then
+  gh_version=2.106.1
+  gh_asset="gh_${gh_version}_macOS_amd64.zip"
+  gh_url="https://github.com/cli/cli/releases/download/v${gh_version}"
+  fetch "$gh_url/$gh_asset" "$TMP/$gh_asset"
+  fetch "$gh_url/gh_${gh_version}_checksums.txt" "$TMP/gh-checksums"
+  (cd "$TMP"; awk -v f="$gh_asset" '$2==f || $2=="*"f {print}' gh-checksums > gh-check; [[ -s gh-check ]] && shasum -a 256 -c gh-check) || fail 'GitHub CLI checksum verification failed.'
+  mkdir "$TMP/gh-extract"
+  unzip -q "$TMP/$gh_asset" -d "$TMP/gh-extract"
+  gh_candidate="$TMP/gh-extract/gh_${gh_version}_macOS_amd64/bin/gh"
+  [[ -x $gh_candidate ]] && "$gh_candidate" --version || fail 'Downloaded GitHub CLI cannot run on this Mac.'
+  install -m 755 "$gh_candidate" "$BIN/gh"
+fi
+gh --version || fail 'GitHub CLI verification failed.'
 log 'Installing NVM and Node.js 22'
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 if [[ ! -s $NVM_DIR/nvm.sh ]]; then
@@ -204,7 +219,8 @@ let g:coc_user_config = get(g:, 'coc_user_config', {})
 let g:coc_user_config['clangd.path'] = readfile(expand('~/.local/share/macvim-dev/clangd-path'))[0]
 let g:coc_user_config['clangd.checkUpdates'] = v:false
 let $FZF_DEFAULT_COMMAND = 'rg --files --hidden --glob "!.git"'
-if !exists('mapleader') | let mapleader=' ' | endif
+let mapleader = ' '
+let g:fzf_layout = {'window': {'width': 0.9, 'height': 0.8}}
 inoremap <silent><expr> <Tab> coc#pum#visible() ? coc#pum#next(1) : (col('.') <= 1 <Bar><Bar> getline('.')[col('.')-2] =~# '\s') ? "\<Tab>" : coc#refresh()
 inoremap <silent><expr> <S-Tab> coc#pum#visible() ? coc#pum#prev(1) : "\<C-h>"
 inoremap <silent><expr> <CR> coc#pum#visible() ? coc#pum#confirm() : "\<CR>"
@@ -216,14 +232,26 @@ nmap <silent> gr <Plug>(coc-references)
 nmap <silent> [g <Plug>(coc-diagnostic-prev)
 nmap <silent> ]g <Plug>(coc-diagnostic-next)
 nmap <silent> <leader>rn <Plug>(coc-rename)
-nmap <silent> <leader>f <Plug>(coc-format)
-xmap <silent> <leader>f <Plug>(coc-format-selected)
-nnoremap <silent> K :call CocActionAsync('doHover')<CR>
+" Remove obsolete formatting shortcuts from previous configurations.
+silent! nunmap <leader>f
+silent! xunmap <leader>f
+silent! nunmap <leader>fm
+silent! xunmap <leader>fm
+nmap <silent> K <Plug>(coc-diagnostic-info)
+nnoremap <silent> gh :call CocActionAsync('doHover')<CR>
+nnoremap <silent> <leader>h :call CocActionAsync('doHover')<CR>
 nnoremap <silent> <C-p> :Files<CR>
+nnoremap <silent> <leader>fg :Files<CR>
+nnoremap <silent> <leader>ff :Files<CR>
+nnoremap <silent> <leader>g :Rg<CR>
 nnoremap <silent> <leader>rg :Rg<CR>
+nnoremap <silent> <leader>fh :History<CR>
 nnoremap <silent> <leader>fb :Buffers<CR>
 nnoremap <silent> <leader>dd :CocList diagnostics<CR>
 nnoremap <silent> <leader>ss :CocList symbols<CR>
+nnoremap <silent> <leader>ca :CocAction<CR>
+nnoremap <silent> <leader>t :vert terminal<CR>
+tnoremap <Esc><Esc> <C-w>N
 VIMRC
 printf '%s\n' "$NODE" > "$TMP/node-path"; replace "$BASE/node-path" "$TMP/node-path"
 printf '%s\n' "$CLANGD" > "$TMP/clangd-path"; replace "$BASE/clangd-path" "$TMP/clangd-path"
